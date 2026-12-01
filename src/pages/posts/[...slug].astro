@@ -1,0 +1,26 @@
+---
+import TypstPage from "@components/TypstPage.astro";
+import { posts } from "@lib/posts";
+import { articles } from "virtual:published-articles";
+
+export function getStaticPaths() {
+  return posts.map((post) => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+const { post } = Astro.props;
+const loadArticle = articles[`/content/posts/${post.slug}/index.typ`];
+if (!loadArticle) throw new Error(`找不到文章：${post.slug}`);
+const { default: html } = await loadArticle();
+---
+<TypstPage
+  html={html}
+  title={post.title}
+  description={post.description}
+  date={post.date}
+  modified={post.modified}
+  category={post.category}
+  pagefindBody
+/>

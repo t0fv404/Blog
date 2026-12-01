@@ -1,0 +1,19 @@
+---
+import HeadingTree from "./HeadingTree.astro";
+import { headingTree, type Heading } from "@lib/headings";
+interface Props { headings: Heading[] }
+const { headings } = Astro.props;
+---
+<div class="reading-tools" data-reading-tools>
+  <button class="reading-button reading-progress-button" type="button" data-reading-toggle aria-label="打开页面目录" aria-expanded="false" aria-controls="heading-panel">
+    <svg class="progress-ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="progress-ring-track" cx="22" cy="22" r="19"></circle><circle class="progress-ring-value" cx="22" cy="22" r="19"></circle></svg>
+    <span class="reading-menu-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+  </button>
+  <button class="reading-button page-jump-button" type="button" data-page-jump aria-label="返回顶部">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"></path></svg>
+  </button>
+  <aside class="heading-panel" id="heading-panel" data-heading-panel aria-label="页面目录" inert>
+    <div class="heading-panel-title">页面目录</div>
+    <div class="heading-tree"><HeadingTree branches={headingTree(headings)} /></div>
+  </aside>
+</div>

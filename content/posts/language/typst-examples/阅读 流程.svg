@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 156" width="640" height="156">
+  <rect x="1" y="1" width="638" height="154" rx="16" fill="#f9f7ef" stroke="#c7c1b4"/>
+  <g fill="#e8ede5" stroke="#66735f" stroke-width="1.5">
+    <rect x="24" y="40" width="168" height="76" rx="12"/>
+    <rect x="236" y="40" width="168" height="76" rx="12"/>
+    <rect x="448" y="40" width="168" height="76" rx="12"/>
+  </g>
+  <path d="M200 78h28m-7-6 7 6-7 6m191-6h28m-7-6 7 6-7 6" fill="none" stroke="#66735f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#263123" text-anchor="middle" font-family="system-ui,sans-serif" font-size="20">
+    <text x="108" y="86">1. 阅读</text>
+    <text x="320" y="86">2. 记录</text>
+    <text x="532" y="86">3. 回顾</text>
+  </g>
+</svg>

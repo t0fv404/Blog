@@ -1,0 +1,31 @@
+---
+import type { PostGroup } from "@lib/post-groups";
+import PostCover from "./PostCover.astro";
+import HeadingText from "./HeadingText.astro";
+import "../styles/post-list.css";
+
+interface Props { group: PostGroup; showCategory?: boolean }
+const { group, showCategory = true } = Astro.props;
+---
+{group.posts.length > 0 && (
+  <div class="post-list">
+    {group.posts.map(post => (
+      <a class="post-entry" href={post.url}>
+        <time datetime={post.date}>{post.date}</time>
+        <span>
+          <strong data-card-title><HeadingText text={post.title} /></strong>
+          {post.description && <small>{post.description}</small>}
+          {post.cover && <PostCover {...post.cover} />}
+        </span>
+        {showCategory && <em>{post.category}</em>}
+      </a>
+    ))}
+  </div>
+)}
+{group.sections.map(({ heading, ...section }) => {
+  const Heading = `h${heading.level}` as "h2" | "h3" | "h4" | "h5" | "h6";
+  return <section>
+    <Heading id={heading.id}><HeadingText text={heading.text} /></Heading>
+    <Astro.self group={section} showCategory={showCategory} />
+  </section>;
+})}

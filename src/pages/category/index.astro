@@ -1,0 +1,10 @@
+---
+import ArticleLayout from "@layouts/ArticleLayout.astro";
+import PostList from "@components/PostList.astro";
+import { posts } from "@lib/posts";
+import { groupPosts } from "@lib/post-groups";
+const { tree, headings } = groupPosts(posts, "category");
+---
+<ArticleLayout title="分类" description="按类别浏览所有文章。" headings={headings}>
+  <PostList group={tree} showCategory={false} />
+</ArticleLayout>

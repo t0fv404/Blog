@@ -1,0 +1,44 @@
+---
+import { ClientRouter } from "astro:transitions";
+import SiteHeader from "@components/SiteHeader.astro";
+import { blog } from "../../site.config.mjs";
+import "../styles/theme.css";
+import "../styles/layout.css";
+import "../styles/disclosure.css";
+import "../styles/components.css";
+import "../styles/transitions.css";
+
+const { title, description } = Astro.props;
+const pageTitle = title ? `${title} | ${blog.title}` : blog.title;
+---
+<!doctype html>
+<html lang={blog.lang}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="generator" content="Astro + Typst" />
+    <meta name="description" content={description || blog.description} />
+    <link rel="icon" href={blog.favicon} />
+    <link rel="alternate" type="application/rss+xml" title={`${blog.title} RSS`} href="/rss.xml" />
+    <title>{pageTitle}</title>
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        let theme;
+        try { theme = sessionStorage.getItem("theme-preference"); } catch {}
+        root.dataset.theme = theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      })();
+    </script>
+    <ClientRouter />
+  </head>
+  <body>
+    <div data-pagefind-ignore><SiteHeader /></div>
+    <main class="site-main"><slot /></main>
+    <div data-pagefind-ignore><slot name="reading-tools" /></div>
+    <footer class="site-footer" data-pagefind-ignore>
+      <span>{blog.footer.copyright}</span>
+      <span>Powered by <a href={blog.footer.credit.href}>{blog.footer.credit.label}</a></span>
+    </footer>
+    <script src="../scripts/site-interactions.ts"></script>
+  </body>
+</html>

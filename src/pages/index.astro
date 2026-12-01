@@ -1,0 +1,18 @@
+---
+import ArticleLayout from "@layouts/ArticleLayout.astro";
+import { blog } from "../../site.config.mjs";
+import PostList from "@components/PostList.astro";
+import { posts } from "@lib/posts";
+import { groupPosts } from "@lib/post-groups";
+
+const { pinned, tree, headings } = groupPosts(posts, "date");
+---
+<ArticleLayout title="文章" description={blog.homeDescription} headings={headings}>
+  {pinned.length > 0 && (
+    <section>
+      <h2 id={headings[0].id}>{headings[0].text}</h2>
+      <PostList group={{ posts: pinned, sections: [] }} />
+    </section>
+  )}
+  <PostList group={tree} />
+</ArticleLayout>

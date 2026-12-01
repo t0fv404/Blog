@@ -1,0 +1,6 @@
+---
+import TypstPage from "@components/TypstPage.astro";
+import { blog } from "../../../site.config.mjs";
+import About from "/content/pages/about.typ";
+---
+<TypstPage title="关于" description={blog.aboutDescription} html={About} />

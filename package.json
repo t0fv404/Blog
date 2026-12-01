@@ -1,0 +1,24 @@
+{
+  "name": "t0fv404-blog-astro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && pagefind --site dist",
+    "preview": "astro preview",
+    "check": "astro check",
+    "fonts:subset": "node scripts/subset-font.mjs"
+  },
+  "dependencies": {
+    "@astrojs/rss": "^4.0.19",
+    "astro": "^7.4.13",
+    "mermaid": "^12.4.0",
+    "pagefind": "^1.6.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "cheerio": "^1.2.0",
+    "mrmime": "^2.0.1",
+    "typescript": "^6.0.3"
+  }
+}

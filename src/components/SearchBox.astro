@@ -1,0 +1,34 @@
+<form class="search-box" role="search" data-search-box>
+  <div class="search-field">
+    <input class="search-input" type="search" placeholder="搜索标题、正文、分类或日期" autocomplete="off" aria-label="搜索文章" aria-controls="search-results" />
+  </div>
+  <div class="search-results" id="search-results" aria-label="搜索结果" hidden></div>
+  <button class="icon-button search-submit" type="submit" aria-label="搜索" aria-controls="search-results" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+  </button>
+</form>
+
+<script>
+  function prepareSearch() {
+    const box = document.querySelector<HTMLFormElement>("[data-search-box]");
+    if (!box || box.dataset.bound) return;
+    box.dataset.bound = "true";
+    const controller = new AbortController();
+    const { signal } = controller;
+    let loading = false;
+    const activate = () => {
+      if (loading) return;
+      loading = true;
+      void import("../scripts/search").then(({ mountSearch }) => {
+        controller.abort();
+        if (box.isConnected) mountSearch(box);
+      }).catch(error => { loading = false; console.error("无法载入搜索", error); });
+    };
+    box.addEventListener("focusin", activate, { signal });
+    box.addEventListener("input", activate, { signal });
+    box.addEventListener("submit", event => { event.preventDefault(); activate(); }, { signal });
+    if (box.querySelector<HTMLInputElement>(".search-input")?.value || box.matches(":focus-within")) activate();
+  }
+  prepareSearch();
+  document.addEventListener("astro:after-swap", prepareSearch);
+</script>

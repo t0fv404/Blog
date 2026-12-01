@@ -1,0 +1,6 @@
+---
+import { titleRuns } from "@lib/headings";
+interface Props { text: string }
+const { text } = Astro.props;
+---
+{titleRuns(text).map(part => part.english ? <span class="heading-en">{part.text}</span> : part.text)}

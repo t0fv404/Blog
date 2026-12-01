@@ -1,0 +1,27 @@
+---
+import BaseLayout from "./BaseLayout.astro";
+import HeadingText from "@components/HeadingText.astro";
+import ReadingTools from "@components/ReadingTools.astro";
+import type { Heading } from "@lib/headings";
+
+interface Props {
+  title: string;
+  description?: string;
+  date?: string;
+  modified?: string;
+  category?: string;
+  headings: Heading[];
+  pagefindBody?: boolean;
+}
+
+const { title, description = "", date, modified, category, headings, pagefindBody = false } = Astro.props;
+const mainHeading = { id: "heading-0", level: 1, text: title };
+---
+<BaseLayout {title} {description}>
+  <article class="article-column" data-article data-pagefind-body={pagefindBody ? true : undefined}>
+    <h1 id={mainHeading.id}><span class="article-title"><HeadingText text={title} /></span></h1>
+    {(date || category || modified) && <div class="page-meta">{date && <time datetime={date}>{date}</time>}{category && <span> · {category}</span>}{modified && <span> · 更新于 {modified}</span>}</div>}
+    <div class="article-body" data-article-body><slot /></div>
+  </article>
+  <ReadingTools slot="reading-tools" headings={[mainHeading, ...headings]} />
+</BaseLayout>

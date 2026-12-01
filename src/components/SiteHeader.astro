@@ -1,0 +1,23 @@
+---
+import SearchBox from "./SearchBox.astro";
+import Icon from "./Icon.astro";
+import { blog } from "../../site.config.mjs";
+---
+<header class="site-header">
+  <nav class="site-nav" aria-label="主导航">
+    <div class="site-links">
+      {blog.navigation.map(({ href, label }) => <a href={href}>{label}</a>)}
+    </div>
+    <div class="nav-actions">
+      <SearchBox />
+      <button class="icon-button rss-button" type="button" data-rss-copy data-copy-value="/rss.xml" aria-label="复制 RSS 地址">
+        <span class="rss-state rss-default"><Icon name="rss" /></span>
+        <span class="rss-state rss-success" aria-hidden="true"><Icon name="check" /></span>
+      </button>
+      <button class="icon-button theme-button" type="button" data-theme-toggle aria-label="切换明暗主题">
+        <span class="theme-state theme-moon" aria-hidden="true"><Icon name="moon" /></span>
+        <span class="theme-state theme-sun" aria-hidden="true"><Icon name="sun" /></span>
+      </button>
+    </div>
+  </nav>
+</header>

@@ -1,0 +1,84 @@
+/* Same display italic used by the reference template's Tufte CSS. */
+@font-face {
+  font-family: "ET Book Display";
+  src: url("/fonts/et-book-display-italic-old-style-figures.woff") format("woff");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  font-size: 12pt;
+  --article-width: min(60rem, calc(100vw - 3rem));
+  --nav-width: min(66rem, calc(100vw - 3rem));
+  --control: 3rem;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  min-height: 100%;
+  overflow-x: clip;
+  scroll-behavior: auto;
+  scroll-padding-top: 2rem;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: clip;
+  font-family: serif;
+  line-height: 1.6;
+}
+
+.site-main {
+  min-height: calc(100vh - 8rem);
+  padding: clamp(1.6rem, 4vw, 3rem) 0 3rem;
+}
+
+.article-column { width: var(--article-width); margin: 0 auto; }
+.article-title { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.article-body {
+  overflow-wrap: anywhere;
+  font-size: clamp(1.0625rem, 0.99rem + 0.15vw, 1.15rem);
+  line-height: 1.65;
+  --text-decoration-thickness: 1px;
+}
+
+h1, h2, h3, h4, h5, h6 { font-weight: 700; line-height: 1.28; }
+.heading-en {
+  font-family: "ET Book Display", Georgia, serif;
+  font-style: italic;
+}
+h1 { font-size: clamp(1.8rem, 1.7rem + 0.4vw, 2.1rem); margin: 0 0 0.7em; }
+h2 { font-size: clamp(1.72rem, 1.58rem + 0.55vw, 1.95rem); margin: 1.1em 0 0.38em; }
+h3 { font-size: clamp(1.58rem, 1.47rem + 0.42vw, 1.75rem); margin: 1.05em 0 0.36em; }
+h4 { font-size: clamp(1.44rem, 1.34rem + 0.34vw, 1.58rem); margin: 1em 0 0.33em; }
+h5 { font-size: clamp(1.31rem, 1.23rem + 0.26vw, 1.43rem); margin: 0.95em 0 0.3em; }
+h6 { font-size: clamp(1.22rem, 1.15rem + 0.21vw, 1.31rem); margin: 0.9em 0 0.28em; }
+
+img, svg { max-width: 100%; height: auto; }
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  width: var(--article-width);
+  margin: 0 auto;
+  padding: 1.5rem 0 3rem;
+  color: var(--theme-muted);
+  font-size: 0.95rem;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --mobile-gutter: max(clamp(0.75rem, 3.2vw, 1.5rem), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --article-width: min(56rem, 100% - 2 * var(--mobile-gutter));
+    --nav-width: calc(100% - 2 * var(--mobile-gutter));
+  }
+}
+
+@media (max-width: 560px) {
+  .site-main { padding-block-start: 1.45rem; }
+  .site-footer { padding-block-end: calc(4rem + env(safe-area-inset-bottom, 0px)); }
+}
