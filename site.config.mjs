@@ -1,6 +1,6 @@
 // Blog settings. Astro's build and integrations are configured separately.
 export const blog = {
-  url: "https://t0fv404.top/",
+  url: "https://blog.t0fv404.top/",
   title: "t0fv404's blog",
   description: "t0fv404's blog",
   homeDescription: "t0fv404 的博客文章列表。",
