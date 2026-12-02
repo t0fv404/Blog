@@ -1,6 +1,8 @@
 ---
 import TypstPage from "@components/TypstPage.astro";
 import { blog } from "../../../site.config.mjs";
-import About from "/content/pages/about.typ";
+import { getEntry } from "astro:content";
+const entry = await getEntry("pages", "about");
+if (!entry) throw new Error("找不到关于页：content/pages/about.typ");
 ---
-<TypstPage title="关于" description={blog.aboutDescription} html={About} />
+<TypstPage {entry} description={blog.aboutDescription} />

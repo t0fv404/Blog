@@ -45,7 +45,7 @@
 }
 
 #let template(
-  title: "", // 标题
+  title: "", // 标题：字符串或 Typst 行内内容
   author: "t0fv404", // 作者
   description: "", // 文章概览
   cover: none, // 封面图片
@@ -57,11 +57,34 @@
   category: none, // 文章类型
   content,
 ) = {
+  set document(title: title, author: author)
   set text(lang: lang)
   // Leave equation rendering to Typst’s native HTML/MathML exporter.
   set math.equation(numbering: "(1)")
   show: template-refs
   show: template-figures
   show: template-quotes
+  // Keep Typst's numbering and links; Astro uses the original level to set the HTML tag.
+  show heading: it => if target() == "html" {
+    html.elem("div", attrs: (data-typst-heading: str(it.level)), it)
+  } else {
+    it
+  }
+  let iso(value) = if value != none { value.display("[year]-[month]-[day]") }
+  [#metadata((
+    description: description,
+    cover: cover,
+    coverAlt: cover-alt,
+    pin: pin,
+    date: iso(date),
+    modified: iso(modified),
+    category: category,
+  )) <blog-entry>]
+  // A string title uses the site's regular styling; only rich titles need a fragment.
+  if type(title) != str {
+    context if target() == "html" {
+      html.elem("div", attrs: (data-typst-title: ""), title)
+    }
+  }
   content
 }

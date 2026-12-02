@@ -1,12 +1,15 @@
 ---
+import { render, type CollectionEntry } from "astro:content";
 import ArticleLayout from "@layouts/ArticleLayout.astro";
-import { prepareTypstPage } from "@lib/typst-page";
 import "../styles/article.css";
 
-interface Props { html: string; title: string; description?: string; date?: string; modified?: string; category?: string; pagefindBody?: boolean }
-const { html: source, ...page } = Astro.props;
-const { html, headings } = prepareTypstPage(source, page.title);
+interface Props { entry: CollectionEntry<"posts"> | CollectionEntry<"pages">; description?: string }
+const { entry, description = entry.data.description } = Astro.props;
+const { title, titleHtml, titleId, date, modified, category } = entry.data;
+const isPost = entry.collection === "posts";
+const { Content, headings } = await render(entry);
 ---
-<ArticleLayout {...page} headings={headings}>
-  <Fragment set:html={html} />
+<ArticleLayout {title} {titleHtml} {titleId} {description} {date} {modified} category={isPost ? category : undefined}
+  headings={headings.map(({ depth, slug, text }) => ({ level: depth, id: slug, text }))} pagefindBody={isPost}>
+  <Content />
 </ArticleLayout>

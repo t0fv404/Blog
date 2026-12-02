@@ -6,7 +6,6 @@
   date: datetime(year: 2026, month: 9, day: 22),
   modified: datetime(year: 2026, month: 9, day: 28),
   category: "environment/distro",
-  lang: "zh",
 )
 
 = 回归 Arch

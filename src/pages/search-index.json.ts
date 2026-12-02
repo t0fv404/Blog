@@ -1,10 +1,9 @@
-import { getPostSource, posts } from "../lib/posts";
+import { getPosts, postUrl } from "../lib/posts";
 
-export function GET() {
-  return Response.json(posts.map(({ slug, title, description, category, date, url }) => ({
-    title, description, category, date, url,
-    // Full-text search is served by Pagefind in production. Raw text is only
-    // needed by the dev fallback, before the Pagefind index exists.
-    ...(import.meta.env.DEV ? { content: getPostSource(slug) } : {}),
+export async function GET() {
+  return Response.json((await getPosts()).map(({ id, body, data: { title, description, category, date } }) => ({
+    title, description, category, date, url: postUrl(id),
+    // Full-text search is served by Pagefind in production.
+    ...(import.meta.env.DEV ? { content: body } : {}),
   })));
 }

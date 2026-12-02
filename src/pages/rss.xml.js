@@ -1,8 +1,9 @@
 import rss from "@astrojs/rss";
 import { blog } from "../../site.config.mjs";
-import { posts } from "../lib/posts";
+import { getPostList } from "../lib/posts";
 
-export function GET(context) {
+export async function GET(context) {
+  const posts = await getPostList();
   return rss({
     title: blog.title,
     description: blog.description,
