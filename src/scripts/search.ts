@@ -11,6 +11,7 @@ interface Hit {
   meta?: { title?: string };
 }
 interface Pagefind {
+  init(): Promise<void>;
   search(query: string): Promise<{ results: { data(): Promise<Hit> }[] }>;
 }
 
@@ -36,6 +37,17 @@ function excerptParts(excerpt: string) {
   return excerpt.split(/<\/?mark>/gi).map(part => part.replace(/&(amp|lt|gt|quot|apos|#39|#x27);/gi, (match, key) => entities[key.toLowerCase()] ?? match));
 }
 
+function loadPagefind() {
+  const url = new URL("pagefind/pagefind.js", base).href;
+  return pagefind ??= (import(/* @vite-ignore */ url) as Promise<Pagefind>).then(async index => {
+    await index.init();
+    return index;
+  }).catch(error => {
+    pagefind = undefined;
+    throw error;
+  });
+}
+
 async function findHits(query: string, terms: string[]) {
   if (import.meta.env.DEV) {
     fallback ??= fetch(new URL("search-index.json", base)).then(response => response.ok ? response.json() : []).catch(() => []);
@@ -45,9 +57,7 @@ async function findHits(query: string, terms: string[]) {
       return words.every(word => searchable.includes(word));
     }).slice(0, 20);
   }
-  const url = new URL("pagefind/pagefind.js", base).href;
-  pagefind ??= import(/* @vite-ignore */ url) as Promise<Pagefind>;
-  const index = await pagefind;
+  const index = await loadPagefind();
   const { results } = await index.search(query);
   return await Promise.all(results.slice(0, 20).map(result => result.data()));
 }
@@ -74,13 +84,21 @@ export function mountSearch(box: HTMLFormElement) {
     submit.setAttribute("aria-expanded", String(open));
   };
   const close = () => { version++; setOpen(false); };
+  const showStatus = (message: string) => {
+    const status = document.createElement("span");
+    status.className = "search-empty";
+    status.setAttribute("role", "status");
+    status.textContent = message;
+    results.replaceChildren(status);
+    setOpen(true);
+  };
   const search = async () => {
     const query = input.value.trim();
     if (!query) { close(); return; }
     const current = ++version;
+    showStatus("正在搜索…");
     const terms = query.split(/\s+/).sort((a, b) => b.length - a.length);
     const hits = await findHits(query, terms).catch(error => {
-      pagefind = undefined;
       console.error("无法载入搜索索引", error);
       return null;
     });
@@ -102,14 +120,16 @@ export function mountSearch(box: HTMLFormElement) {
       fragment.append(link);
     }
     if (!fragment.hasChildNodes()) {
-      const empty = document.createElement("span");
-      empty.className = "search-empty";
-      empty.textContent = hits ? "没有找到相关文章" : "搜索暂不可用";
-      fragment.append(empty);
+      showStatus(hits ? "没有找到相关文章" : "搜索暂不可用");
+      return;
     }
     results.replaceChildren(fragment);
-    setOpen(true);
   };
+  if (!import.meta.env.DEV) {
+    // Start the engine before the first keystroke, but don't fetch it for non-search users.
+    box.addEventListener("focusin", () => { void loadPagefind().catch(() => {}); }, { signal });
+    if (box.matches(":focus-within")) void loadPagefind().catch(() => {});
+  }
   box.addEventListener("submit", event => { event.preventDefault(); void search(); }, { signal });
   input.addEventListener("input", event => { if (!(event as InputEvent).isComposing) void search(); }, { signal });
   input.addEventListener("compositionend", () => void search(), { signal });

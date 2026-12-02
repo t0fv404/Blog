@@ -30,7 +30,7 @@ blogs-astro/
 ├── src/
 │   ├── components/                    # 可复用 Astro 组件
 │   │   ├── SiteHeader.astro           # 顶栏、导航、主题按钮、RSS、搜索
-│   │   ├── SearchBox.astro            # 搜索输入框；首次使用时加载搜索模块
+│   │   ├── SearchBox.astro            # 搜索输入框；聚焦后按需初始化 Pagefind
 │   │   ├── ReadingTools.astro         # 阅读进度、目录面板、返回顶部
 │   │   ├── HeadingTree.astro          # 构建阶段生成的目录树
 │   │   ├── PostList.astro             # 首页和分类页共用的文章列表
