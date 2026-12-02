@@ -1,5 +1,5 @@
 #import "/typst/site.typ": template
-#show: template.with(title: "404 - 页面未找到", description: "你访问的页面不存在。")
+#show: template.with(title: "404", description: "你访问的页面不存在。")
 
 = 404
 
