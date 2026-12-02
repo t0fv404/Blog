@@ -14,7 +14,7 @@
   font-size: 1.2rem;
   line-height: 1.4;
 }
-.site-links a:hover, .site-links a:focus-visible { text-decoration: underline; text-underline-offset: 0.25rem; }
+.site-links a:hover, .site-links a:focus-visible { text-decoration: underline; }
 .nav-actions { min-width: 0; margin-left: auto; height: var(--control); gap: 0.2rem; }
 
 .icon-button, .reading-button {
@@ -222,7 +222,7 @@ html[data-theme="dark"] .search-results mark { background: color-mix(in srgb, #d
   color: var(--theme-nav);
   font: inherit;
 }
-.heading-row > a:hover, .heading-row.is-current > a { color: var(--theme-heading); text-decoration: underline; text-underline-offset: 0.15rem; }
+.heading-row > a:hover, .heading-row.is-current > a { color: var(--theme-heading); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   .reading-menu-icon i, .heading-panel { transition: none; }
 }

@@ -10,7 +10,7 @@
   border-bottom: 1px solid color-mix(in srgb, var(--theme-table-border) 45%, transparent);
   line-height: 1.6;
 }
-.post-entry:hover strong { text-decoration: underline; text-underline-offset: 0.2rem; }
+.post-entry:hover strong { text-decoration: underline; }
 .post-entry time {
   align-self: center;
   color: var(--theme-muted);
