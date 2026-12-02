@@ -16,15 +16,12 @@
     from { clip-path: circle(0px at var(--theme-origin-x) var(--theme-origin-y)); }
     to { clip-path: circle(var(--theme-radius) at var(--theme-origin-x) var(--theme-origin-y)); }
   }
-  /* Keep viewport snapshots independent of document scrolling. Only the
-     selected title shares a group with different old and new positions. */
+  /* Animate viewport snapshots rather than the full height of long articles. */
   html[data-astro-transition] { overflow-anchor: none; }
-  html[data-astro-transition] .site-header { view-transition-name: site-header; }
+  html[data-astro-transition] [data-header-flight] { view-transition-name: site-header; }
   html[data-astro-transition] [data-title-flight] { view-transition-name: article-title; }
   html[data-astro-transition]::view-transition { background: var(--theme-bg); }
-  html[data-astro-transition]::view-transition-group(root),
-  ::view-transition-group(site-header) { animation: none; }
-  ::view-transition-group(site-header) { z-index: 1; }
+  html[data-astro-transition]::view-transition-group(root) { animation: none; }
   html[data-astro-transition]::view-transition-old(root) {
     animation: content-out 150ms ease-in both;
     mix-blend-mode: normal;
@@ -35,6 +32,26 @@
   }
   html[data-astro-transition]:not(:has([data-title-flight]))::view-transition-new(root) {
     animation: content-rise 240ms cubic-bezier(0.22, 0.72, 0.25, 1) both;
+  }
+  html[data-astro-transition]:has([data-article-enter])::view-transition-new(root) {
+    animation: article-rise 350ms cubic-bezier(0.22, 0.72, 0.25, 1) 25ms both;
+    transform-origin: center top;
+  }
+
+  /* Only visible headers have snapshots. With both snapshots present, show
+     just the new one in place; a new-only header enters from offscreen. */
+  ::view-transition-group(site-header) { z-index: 3; animation: none; }
+  ::view-transition-old(site-header), ::view-transition-new(site-header) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-old(site-header) { display: none; }
+  ::view-transition-old(site-header):only-child {
+    display: block;
+    animation: content-out 150ms ease-in both;
+  }
+  ::view-transition-new(site-header):only-child {
+    animation: header-drop-in 240ms cubic-bezier(0.22, 0.8, 0.25, 1) both;
   }
 
   ::view-transition-group(article-title) {
@@ -47,15 +64,20 @@
     animation-duration: 330ms;
     mix-blend-mode: normal;
   }
-  ::view-transition-old(site-header) { animation: chrome-out 150ms ease-in both; }
-  ::view-transition-new(site-header) { animation: chrome-in 190ms ease-out both; }
 
   html[data-astro-transition-fallback="new"] .site-main { animation: content-rise 240ms cubic-bezier(0.22, 0.72, 0.25, 1) both; }
   html[data-astro-transition-fallback="old"] .site-main { animation: content-out 150ms ease-in both; }
+  html[data-astro-transition-fallback="new"] [data-article-enter] {
+    animation: article-rise 350ms cubic-bezier(0.22, 0.72, 0.25, 1) both;
+    transform-origin: center top;
+  }
+  html[data-astro-transition-fallback="new"] [data-header-flight] {
+    animation: header-drop-in 240ms cubic-bezier(0.22, 0.8, 0.25, 1) both;
+  }
 
   @keyframes content-out { to { opacity: 0; } }
   @keyframes content-in { from { opacity: 0; } }
   @keyframes content-rise { from { opacity: 0; transform: translateY(1.15rem); } }
-  @keyframes chrome-out { to { opacity: 0; transform: translateY(-0.8rem); } }
-  @keyframes chrome-in { from { opacity: 0; transform: translateY(-0.8rem); } }
+  @keyframes article-rise { from { opacity: 0; transform: translateY(1.75rem) scale(0.965); } }
+  @keyframes header-drop-in { from { transform: translateY(-100%); } }
 }

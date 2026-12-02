@@ -13,23 +13,32 @@ function cardTitleFor(doc: Document, target: URL) {
   return card?.querySelector("[data-card-title]");
 }
 
-const navigationCleanup = new WeakMap<Document, () => void>();
+function visibleHeader() {
+  const header = qs(".site-header");
+  const bounds = header?.getBoundingClientRect();
+  return bounds && bounds.bottom > 0 && bounds.top < innerHeight ? header : null;
+}
+
+const navigationEffects = new WeakMap<Document, { afterSwap: () => void; cleanup: () => void }>();
 document.addEventListener("astro:before-preparation", (event) => {
   const transition = event as TransitionBeforePreparationEvent;
   const load = transition.loader;
   transition.loader = async () => {
     await load();
     await finishThemeTransition();
-    if (transition.signal.aborted || transition.defaultPrevented || reducedMotion.matches || !document.startViewTransition) return;
+    if (transition.signal.aborted || transition.defaultPrevented || reducedMotion.matches) return;
 
     const incoming = transition.newDocument;
     if (transition.from.pathname === transition.to.pathname) return;
-    const markers: Element[] = [];
-    const markTitle = (element: Element | null | undefined) => {
+    const native = Boolean(document.startViewTransition);
+    const markers: [Element, string][] = [];
+    const mark = (element: Element | null | undefined, attribute: string) => {
       if (!element) return;
-      element.setAttribute("data-title-flight", "");
-      markers.push(element);
+      element.setAttribute(attribute, "");
+      markers.push([element, attribute]);
     };
+    const oldHeader = visibleHeader();
+    if (native) mark(oldHeader, "data-header-flight");
 
     // Pair titles only for card clicks or browser history, never nav links.
     const traversing = transition.navigationType === "traverse";
@@ -38,15 +47,23 @@ document.addEventListener("astro:before-preparation", (event) => {
     const targetCard = traversing ? cardTitleFor(incoming, transition.from) : undefined;
     const oldTitle = sourceCard ?? (targetCard && qs(".article-title"));
     const newTitle = sourceCard ? qs(".article-title", incoming) : targetCard;
-    if (oldTitle && newTitle) {
-      markTitle(oldTitle);
-      markTitle(newTitle);
+    if (native && oldTitle && newTitle) {
+      mark(oldTitle, "data-title-flight");
+      mark(newTitle, "data-title-flight");
     }
+    if (sourceCard && newTitle) mark(qs(".site-main", incoming), "data-article-enter");
 
-    const cleanup = () => {
-      for (const element of markers) element.removeAttribute("data-title-flight");
+    const afterSwap = () => {
+      // Astro has applied the destination's scroll position by this point.
+      if (native || !oldHeader) mark(visibleHeader(), "data-header-flight");
     };
-    navigationCleanup.set(incoming, cleanup);
+    const cleanup = () => {
+      document.removeEventListener("astro:after-swap", afterSwap);
+      for (const [element, attribute] of markers) element.removeAttribute(attribute);
+      markers.length = 0;
+      navigationEffects.delete(incoming);
+    };
+    navigationEffects.set(incoming, { afterSwap, cleanup });
     transition.signal.addEventListener("abort", cleanup, { once: true });
   };
 });
@@ -54,6 +71,8 @@ document.addEventListener("astro:before-preparation", (event) => {
 document.addEventListener("astro:before-swap", (event) => {
   const transition = event as TransitionBeforeSwapEvent;
   transition.newDocument.documentElement.dataset.theme = root.dataset.theme;
-  const cleanup = navigationCleanup.get(transition.newDocument);
-  if (cleanup) void transition.viewTransition.finished.then(cleanup, cleanup);
+  const effects = navigationEffects.get(transition.newDocument);
+  if (!effects) return;
+  document.addEventListener("astro:after-swap", effects.afterSwap, { once: true });
+  void transition.viewTransition.finished.then(effects.cleanup, effects.cleanup);
 });
