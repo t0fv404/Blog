@@ -230,13 +230,53 @@ pre, code, kbd, samp { font-family: var(--mono); }
 }
 .mermaid-source { border-block-start: 1px solid var(--theme-pre-border); }
 .mermaid-diagram {
+  position: relative;
   display: grid;
   place-items: center;
   min-height: 4rem;
   padding: 0.85rem 1rem;
   overflow: auto;
 }
+.mermaid-measure {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 1rem;
+  visibility: hidden;
+  pointer-events: none;
+}
 .mermaid-diagram svg { max-width: 100%; height: auto; }
+/* Keep the table's own borders; hide only Mermaid's surrounding node shape. */
+.mermaid-diagram g.node:has(table.mermaid-structure) > :is(rect, path) {
+  visibility: hidden;
+}
+/* Keep Mermaid labels centered instead of inheriting article paragraph styles. */
+.article-body .mermaid-diagram .nodeLabel,
+.article-body .mermaid-diagram .edgeLabel,
+.article-body .mermaid-diagram .cluster-label,
+.article-body .mermaid-diagram foreignObject p {
+  text-align: center;
+}
+.article-body .mermaid-diagram foreignObject p { margin: 0; }
+.article-body .mermaid-diagram table.mermaid-structure {
+  width: auto;
+  margin: 0;
+  font-size: inherit;
+  white-space: nowrap;
+}
+.article-body .mermaid-diagram table.mermaid-structure :is(th, td) {
+  padding: 0.18em 0.45em;
+  border: 1px solid var(--theme-table-border);
+  text-align: center;
+  line-height: 1.4;
+}
+.article-body .mermaid-diagram table.mermaid-structure :is(tr.selected > td, th.selected, td.selected) {
+  background: #345b80;
+  color: #fff;
+}
+.article-body .mermaid-diagram table.mermaid-structure .mermaid-pht-select {
+  background: #53417b;
+  color: #fff;
+}
 .mermaid-diagram.is-error {
   display: block;
   color: #b42318;

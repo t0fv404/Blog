@@ -17,11 +17,16 @@ async function renderMermaidDiagram(container: HTMLElement) {
   if (diagramThemes.get(container) === theme) return;
   diagramThemes.set(container, theme);
   const current = () => container.isConnected && diagramThemes.get(container) === theme;
+  const staging = document.createElement("div");
+  staging.className = "mermaid-measure";
+  staging.setAttribute("aria-hidden", "true");
   try {
     const mermaid = await loadMermaid();
     if (!current()) return;
     mermaid.initialize({ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, theme });
-    const result = await mermaid.render(`mermaid-diagram-${++mermaidId}`, container.dataset.mermaidSource ?? "");
+    // Measure HTML labels under the same article styles used by the final SVG.
+    container.append(staging);
+    const result = await mermaid.render(`mermaid-diagram-${++mermaidId}`, container.dataset.mermaidSource ?? "", staging);
     if (!current()) return;
     container.innerHTML = result.svg;
     result.bindFunctions?.(container);
@@ -32,6 +37,8 @@ async function renderMermaidDiagram(container: HTMLElement) {
     container.classList.add("is-error");
     container.setAttribute("role", "status");
     container.textContent = `Mermaid 渲染失败：${error instanceof Error ? error.message : String(error)}`;
+  } finally {
+    staging.remove();
   }
 }
 
