@@ -1,10 +1,11 @@
 #import "/typst/site.typ": template
+#import "/typst/mermaid.typ": mermaid, mermaid-table
 #show: template.with(
   title: "乱序超标量 CPU 设计思路",
-  description: "《超标量处理器设计》的读书笔记",
+  description: "《超标量处理器设计》的读书笔记和个人思考",
   date: datetime(year: 2026, month: 8, day: 19),
-  // modified: datetime(year: 2025, month: 1, day: 1),
-  category: "计算机组成原理",
+  modified: datetime(year: 2026, month: 12, day: 4),
+  category: "System",
   lang: "zh",
 )
 
@@ -27,14 +28,94 @@ Cache 和 内存的映射方式：
 通过这三种映射方式，我们引入了 line、set 和 offset 三个概念：
 - line：Cache 会把内存中对应地址相应的数据块存放在存储器里面，这个存储器就是 line。通常大小是 32\~128 B。
 - set：同一行 line 合称为 set，也就是组映射的组。一个 n 路（way）组相联 Cache 就是指 set 中包含 n 个 line。通常数量是 2\~4。
-- Offset：是指在 line 中的偏移。
+- offset：是指在 line 中的偏移。
 
 为了做到实际的区分，一个内存地址通常被拆成 Tag、Index、Offset 三段，含义为：
 - Tag：判断该位置 line 中是否存放目标地址数据。
 - Index：判断去哪一个 set。
 - Offset：判断从 line 取哪一个字节
 
-由于以上结构，在实践中会有这些多级 Cache 结构：
+*直接映射：*
+```mermaid
+flowchart LR
+    subgraph MEMORY["内存块"]
+        B0["Block 0"]
+        B4["Block 4"]
+        B8["Block 8"]
+    end
+
+    B0 --> M0["0 mod 4 = 0"]
+    B4 --> M4["4 mod 4 = 0"]
+    B8 --> M8["8 mod 4 = 0"]
+
+    subgraph CACHE["Cache（4 lines）"]
+        L0["Line 0"]
+        L1["Line 1"]
+        L2["Line 2"]
+        L3["Line 3"]
+    end
+
+    M0 --> L0
+    M4 --> L0
+    M8 --> L0
+```
+
+*全映射：*
+```mermaid
+flowchart LR
+    B["任意内存块"] --> T["Tag 比较"]
+
+    subgraph CACHE["Cache"]
+        L0["Line 0"]
+        L1["Line 1"]
+        L2["Line 2"]
+        L3["Line 3"]
+    end
+
+    T --> L0
+    T --> L1
+    T --> L2
+    T --> L3
+```
+
+*组映射：*
+```mermaid
+flowchart LR
+    subgraph MEMORY["内存块"]
+        B0["Block 0"]
+        B4["Block 4"]
+        B8["Block 8"]
+    end
+
+    B0 --> M0["0 mod 2 = 0"]
+    B4 --> M4["4 mod 2 = 0"]
+    B8 --> M8["8 mod 2 = 0"]
+
+    subgraph CACHE["Cache"]
+        subgraph SET0["Set 0"]
+            W0["Line / Way 0"]
+            W1["Line / Way 1"]
+        end
+
+        subgraph SET1["Set 1"]
+            W2["Line / Way 0"]
+            W3["Line / Way 1"]
+        end
+    end
+
+    M0 --> SET0
+    M4 --> SET0
+    M8 --> SET0
+
+    SET0 -->|Tag 比较| W0
+    SET0 -->|Tag 比较| W1
+    SET1 --> W2
+    SET1 --> W3
+```
+
+==== 多级结构
+
+为了解决容量和频率等问题，在实践中会有以下多级 Cache 结构：
 - L1 一般用 SRAM 实现，分为 I-cache 和 D-cache，最快。
 - L2 指令和数据共享，采用哈佛结构，更慢。主要目的是保存尽可能多指令。
 - L3 更大，一般L3是每个核共享的，有时L2也是。
@@ -49,21 +130,100 @@ Cache 和 内存的映射方式：
 
 ==== 访存策略
 
-对于写数据，实际上就只有两个方法：
+===== 地址判断
+
+访存中首要要做的是地址的判断，来获得确切的数据位置。对于 load 指令，可以把 Tag 和 Data 的读取并行化；对于 store 指令，一般把 Tag 的读取和比较做一周期，Data 的写回做一周期。
+
+另外 store 流水寄存器中的数据可能是 load 所需要的数据，这里应该有 bypass 通路和地址比较。
+
+两张图用同一个例子：4 行直映 Cache，每行 64 B。上一周期向 `0x00001084` 写入一个字节 `0x2A`，本周期读取同一地址。图中假定被选中的缓存行和上一周期的写请求均有效。
+
+*地址比较与命中判断：*
+
+#mermaid(
+  ```mermaid
+  %%{init: {"flowchart": {"nodeSpacing": 22, "rankSpacing": 28, "wrappingWidth": 440}}}%%
+  flowchart TB
+      @ADDR@
+      @TAG_RAM@
+      ADDR -->|Index：10| TAG_RAM
+      ADDR -->|当前 Tag：0x10| TAG_CMP(("="))
+      TAG_RAM -->|已存 Tag：0x10| TAG_CMP
+      TAG_CMP --> HIT("缓存命中")
+      HIT -->|写请求时存入命中位| REG{"写命中寄存器"}
+
+      ADDR -->|写请求时存入 Addr| DELAY_ADDR{"写地址寄存器"}
+      ADDR -->|当前 Addr| ADDR_CMP(("="))
+      DELAY_ADDR -->|上一周期的 Addr| ADDR_CMP
+      ADDR_CMP --> MATCH("地址匹配")
+
+      HIT --> OR(("OR"))
+      MATCH --> OR
+      OR --> LOAD_HIT("读命中")
+
+      classDef reg fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+      class REG,DELAY_ADDR reg;
+  ```,
+  ADDR: mermaid-table(
+    "32 位地址：0x00001084",
+    ```
+      * Tag [31:8]\n0x10 | * Index [7:6]\n10（二进制） | Offset [5:0]\n4 字节
+    ```,
+    header: false,
+  ),
+  TAG_RAM: mermaid-table("Tag RAM", ```
+    Index | 已存 Tag
+    00 | 0x08
+    01 | 0x21
+    > 10 | 0x10
+    11 | 0x03
+  ```),
+)
+
+*Data RAM 与旁路数据选择：*
+
+#mermaid(
+  ```mermaid
+  %%{init: {"flowchart": {"nodeSpacing": 22, "rankSpacing": 28, "wrappingWidth": 440}}}%%
+  flowchart TB
+      READ_ADDR("当前读地址") -->|读 Index / Offset| ADDR_MUX{{"地址 MUX"}}
+      DELAY_ADDR{"写地址寄存器"} -->|写 Index / Offset| ADDR_MUX
+      CTRL("读写控制") -.-> ADDR_MUX
+      ADDR_MUX -->|Index：10，Offset：4| RAM
+
+      STORE_DATA("待写字节：0x2A") -->|存入写数据| DELAY_DATA{"写数据寄存器"}
+      DELAY_DATA -->|写数据（Wr_data）| RAM
+      REG{"写命中寄存器"} -.->|写使能（wen）| RAM
+
+      @RAM@
+      RAM -->|读数据（rd_data）| RESULT_MUX{{"结果 MUX"}}
+      DELAY_DATA -->|旁路数据：0x2A| RESULT_MUX
+      MATCH("地址匹配") -.->|选择旁路| RESULT_MUX
+      RESULT_MUX --> RESULT("读取结果：0x2A")
+
+      classDef reg fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+      class DELAY_ADDR,DELAY_DATA,REG reg;
+  ```,
+  RAM: mermaid-table("Data RAM：每行 64 B（部分字节）", ```
+    Index | +0 | +4 | … | +63
+    00 | — | — | … | —
+    01 | — | — | … | —
+    * 10 | — | * 0x17 | … | —
+    11 | — | — | … | —
+  ```),
+)
+
+`0x17` 是 Data RAM 中尚未更新的旧值。遇到同地址的读请求，结果 MUX 直接选取写数据寄存器中的 `0x2A`；图中的两条数据路径不表示 Data RAM 必须在同一周期同时读写。
+
+===== 写回策略
+
+由于多级存储结构，对于写数据，会有两个方法：
 - 写回：为了减少 Cache 和内存的访问延迟，可以做标记，直到成脏数据再写回。
 - 写通：直接写，不管延迟。
 
 而写缺失，也有两个策略：
-- Write Allocate：把下级数据段拉上来，合并写数据写入。在这个基础上选择写回或者写通。不过很明显，这个配合写回更好。
-- Non-Write Allocate：直接写在下级存储器
-
-对于 load 指令，可以把 Tag 和 Data 的读取并行化；对于 store 指令，一般把 Tag 的读取和比较做一周期，Data 的写回做一周期。
-
-另外 store 流水寄存器中的数据可能是 load 所需要的数据，这个寄存器要有 bypass 通路和地址比较。
-
-#figure(caption: "Cache 的写操作流水线")[
-  #image("cache store 流水线.png")
-]
+- Write Allocate：把下级数据段拉上来，合并写数据写入。在这个基础上选择写回或者写通。很明显，通常配合写回。
+- Non-Write Allocate：直接写在下级存储器，通常配合写通。
 
 ==== 替换策略
 
@@ -73,13 +233,59 @@ Cache 和 内存的映射方式：
 
 这个算法意思就是选择最近被使用最少的 line 被替换，当然我们不可能设计一个真正的 LRU，这是物理世界所不允许的。
 
-那就需要对每一个 line 计算自己的使用数量，被访问增加自己的使用数量或者减少其他 line 的使用数量。比如说两路相连，一个被使用后标 1，另一个标 0 即可。
+可以用二叉树实现伪 LRU（Tree-PLRU）。每个非叶节点保存一个年龄位：0 指向左子树，1 指向右子树。访问某个 Way 后，将沿途的年龄位更新为指向另一侧；替换时则沿年龄位指示的方向查找。
 
-由于硬件组件方式，对于多路相连最好的方法就是逐步分组比较，也就是对半比较年龄，然后被使用标记为 1，没有被使用标记为 0。
+下面是例子，蓝色节点表示本次访问的 Way 及更新的年龄位，橙色连线表示年龄位指向的方向，? 表示原图未指定的年龄位。
 
-#figure(caption: "伪 LRU 工作原理")[
-  #image("伪 LRU 替换算法.png")
-]
+*访问 Way 1：*
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 12, "rankSpacing": 30, "curve": "linear"}}}%%
+flowchart TB
+    R(("1")) -->|0| L(("1"))
+    R -->|1| H(("?"))
+    L -->|0| A(("0"))
+    L -->|1| B(("?"))
+    H -->|0| C(("?"))
+    H -->|1| D(("?"))
+    A -->|0| W0["Way 0"]
+    A -->|1| W1["Way 1"]
+    B -->|0| W2["Way 2"]
+    B -->|1| W3["Way 3"]
+    C -->|0| W4["Way 4"]
+    C -->|1| W5["Way 5"]
+    D -->|0| W6["Way 6"]
+    D -->|1| W7["Way 7"]
+
+    classDef accessed fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+    class R,L,A,W1 accessed;
+    linkStyle 1,3,6 stroke:#d99a38,stroke-width:2.5px;
+```
+
+*选择待替换的 Way：*
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 12, "rankSpacing": 30, "curve": "linear"}}}%%
+flowchart TB
+    R(("0")) -->|0| L(("1"))
+    R -->|1| H(("1"))
+    L -->|0| A(("0"))
+    L -->|1| B(("0"))
+    H -->|0| C(("0"))
+    H -->|1| D(("?"))
+    A -->|0| W0["Way 0"]
+    A -->|1| W1["Way 1"]
+    B -->|0| W2["Way 2"]
+    B -->|1| W3["Way 3"]
+    C -->|0| W4["Way 4"]
+    C -->|1| W5["Way 5"]
+    D -->|0| W6["Way 6"]
+    D -->|1| W7["Way 7"]
+
+    classDef selected fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+    class R,L,B,W2 selected;
+    linkStyle 0,3,8 stroke:#d99a38,stroke-width:3px;
+```
+
+沿年龄位 0 → 1 → 0 查找，最终选择 Way 2 进行替换。若最后一级年龄位为 1，则选择 Way 3。
 
 ===== 随机替换
 
@@ -89,27 +295,33 @@ Cache 和 内存的映射方式：
 
 ==== 优化方式
 
-===== 3C 原则和解决方法
-
-====== 原则
+===== 3C 原则
 
 Cache 有 3C 原则：*Compulsory，Capcity，Conflict*，也就是*强制性未命中，容量未命中，冲突未命中*。
 
-分别含义为：第一次访问失效，由于容量满引发的 miss，有多个数据映射到 Cache 同一个位置
+分别含义为：第一次访问失效；由于容量满引发的 miss；有多个数据映射到 Cache 同一个位置。这三个是 Cache 低效的根本原因。
 
 对应的解决方法就是*预取，加大大小，Victim Cache*。
 
 ====== 预取
 
-书中预取把软件预取也放在里面了，实际上*软件预取我们当成 rd 为 0 的 load* 即可，重点是硬件。
+书中预取把软件预取也放在里面了，实际上我们可以把软件预取当成 *rd 为 0 的 load* 即可，重点是硬件。
 
-我们可以提前继续按照 pc 提前取指，为了避免 Cache 的污染#footnote("我们就是因为这个导致团队赛 IPC 太低了，导致了我过度优化的想法，导致我们的失败，都怪预取啊！")，我们可以把预取的指令到一个 Stream Buffer 中。
+我们可以提前继续按照 pc 提前取指，但是需要注意预取一定会造成 *污染*#footnote("一定要注意这点，我参与龙芯杯时就是因为污染导致 IPC 非常大的下降。")。
 
-当出现缺失，直接从 Stream Buffer 拿，同时发给 Icache。遇到分支指令直接丢弃即可。
+大概可以区分出三种污染：
+- Cache 污染（Cache Pollution）：预取的数据替换了真正有用的数据。
+- 带宽污染（Bandwidth Pollution）：无效预取占用了访存带宽。
+- 资源竞争（Resource Contention）：预取占用了 MSHR、请求队列、Cache 端口等硬件资源。
 
-但是即使如此，遇到分支预测失败，这些指令本身可能还占着 AXI 总线，它可能减少缺失率，但是会因为错误预取浪费功耗和性能。
+大概有以下几种优化方式：
+- 进入 Cache 前添加 Stream Buffer，只有 Cache 缺失时填入 Cache，遇到分支指令直接丢弃。但是注意它仍然会导致总线等带宽的占用。
+- 添加优先级，使被预取且未访问的数据填入 Cache 后优先选择用来替换。
+- 配合分支预测，这样就不必遇到分支预测就直接丢弃预取内容。
+- 设置预取占用带宽为低优先级，减少带宽的浪费。
+- 设置预取的规则、预测和强度，实际上有点类似分支预测了，这个自行学习相关算法。
 
-对于数据的预取更是如此了，至于这些预取的方向就不多说，*应该根据真实数据去 trade off*。
+对于指令和数据的预取都*应该根据真实数据和瓶颈去 trade off*，而不是瞎猜。
 
 ====== Filter & Victim
 
@@ -117,17 +329,34 @@ Cache 有 3C 原则：*Compulsory，Capcity，Conflict*，也就是*强制性未
 
 但是这种情况有比较少见，没必要暴力增加 way 数，我们就可以增加一个小#footnote("通常 4~16 个数据")的全相联 Cache，专门存放被踢出的数据。
 
-Victim Cache 和 L1 Cache 对于 CPU 是等效的，而且彼此之间是互斥的。当数据直接在 Victim 中找到就等同于直接 Cache 命中，同时数据写回给 Cache。等于一个公用的 way。但是 L1 cache、VC 和下级存储器的统一又是一个问题，主要是 L1 写给 VC 要不要同时写给下一级。
+Victim Cache 和 L1 Cache 对于 CPU 是等效的，而且彼此之间是互斥的，实际上等于一个公用的 way。当数据直接在 Victim 中找到就等同于直接 Cache 命中，同时数据写回给 Cache。但是 L1 cache、VC 和下级存储器的统一又是一个问题，主要是 L1 写给 VC 要不要同时写给下一级。
 
-#figure(caption: "Victim Cache 的位置")[
-  #image("victim cache.png")
-]
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 25, "rankSpacing": 35, "curve": "linear"}}}%%
+flowchart LR
+    CPU["CPU"] <-->|访存与返回| L1["L1 D-Cache"]
+    L1 <-->|缺失请求与填充| L2["L2 Cache"]
+    L1 <-->|淘汰与命中交换| VC["Victim Cache"]
+    VC -->|脏 Line 写回| L2
 
-Fitler Cache 也是一个类似思路，只不过它是存放第一次被使用的数据，只有使用后才会放到 Cache 中，避免偶尔使用的数据占用 Cache。这个我对于它的理解还是比较差，还是需要根据实际情况增加优化。
+    classDef victim fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+    class VC victim;
+```
 
-#figure(caption: "Fitler Cache")[
-  #image("filter cache.png")
-]
+Fitler Cache 也是一个类似思路，只不过它是存放第一次被使用的数据，只有使用后才会放到 Cache 中，避免偶尔使用的数据占用 Cache。
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 25, "rankSpacing": 35, "curve": "linear"}}}%%
+flowchart LR
+    MEM["下级存储器"] -->|缺失时填充| FC["Filter Cache"]
+    FC -->|再次访问时迁移| CACHE["Cache"]
+    FC -->|未再次访问就被替换| DROP["丢弃"]
+
+    classDef filter fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+    class FC filter;
+```
+
+对于 Fitler 和 Victim 我个人感觉还是不必要的，增加了复杂度，收益也不是很大，也只有空间比较缺乏的时候需要吧。
 
 ===== 写缓存
 
@@ -137,27 +366,50 @@ Fitler Cache 也是一个类似思路，只不过它是存放第一次被使用�
 
 当然要是这样写，后续发生缺失，也需要去写缓存里查找。
 
-#figure(caption: "write buffer 的位置")[
-  #image("write buffer.png")
-]
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 25, "rankSpacing": 35, "curve": "linear"}}}%%
+flowchart LR
+    CPU["CPU"] <-->|访存与返回| L1["L1 D-Cache"]
+    L1 -->|待写数据| WB["写缓冲（Write Buffer）"]
+    WB -->|写入下级| L2["L2 Cache"]
+    L2 -->|缺失填充| L1
+
+    classDef buffer fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+    class WB buffer;
+```
+
+采用写回策略时，写缓冲暂存被替换的脏缓存行；采用写通策略时，它暂存等待写入下一级的数据。
 
 ===== 多端口
 
-对于多端口来说，如果实现真正意义的多端口 Sram，地址解码器，多路选择器和比较器对齐器的数量本身会翻倍，并且每个 Cell 要支持两份读。
+假设一个 Sram 有两个端口，比较同一周期收到两笔读请求时不同设计的情况：
 
-但这对于容量庞大的 Cache 无疑是开销非常恐怖的，现实世界一般妥协使用 bank，也就是把一个 Cache 多份，每份有一个口，这个对于 Data SRAM 的读情况就只要一次。
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 30, "curve": "linear"}}}%%
+flowchart TB
+    subgraph DUAL["真正的双端口 SRAM"]
+        direction LR
+        D0["读请求 A"] -->|端口 0| ARRAY["同一 SRAM 阵列"]
+        D1["读请求 B"] -->|端口 1| ARRAY
+    end
 
-当然这种方法需要解决 bank 冲突问题，在这里会增加比较器。
+    subgraph BANKED["分 Bank：两个单端口 SRAM"]
+        direction LR
+        R0["读请求 A"] --> ROUTE["按地址选择 Bank"]
+        R1["读请求 B"] --> ROUTE
+        ROUTE --> B0["Bank 0 · 单端口"]
+        ROUTE --> B1["Bank 1 · 单端口"]
+    end
 
-#figure(caption: "分 bank 设计")[
-  #image("多端口 cache.png")
-]
+    classDef memory fill:#345b80,stroke:#82b6e9,color:#fff,stroke-width:2px;
+    class ARRAY,B0,B1 memory;
+```
+
+可以看到两种设计都必然出现两份地址译码器，多路选择器和比较器，但是分 bank 减少了每一份 cell 都增加一个读口，无疑是更好的选择，唯一的开销是要添加同 bank 的冲突问题。
 
 === 虚拟存储器
 
-虚拟地址的意义在于抽象了地址，让所有程序都基于统一的内存布局，从而对程序的编写进一步的标准化了。
-
-同时还解耦了实际地址和虚拟地址，从而能使用更多存储空间和更方便的权限配置。
+虚拟地址的出现是非常重要的，个人认为它的核心意义在于抽象了地址，让所有程序都基于统一的内存布局，从而对程序的编写进一步的标准化和可以管理了。
 
 ==== VA 和 PA
 
@@ -251,16 +503,32 @@ TLB 本质是 Cache，存放最近被使用过的 PTE。它是只有时间相关
 + Weakly not taken:计数器处于不饱和状态,分支指令本次会被预测不发生跳转(not taken),编码为01;
 + Strongly not taken:计数器处于饱和状态,分支指令本次会被预测不发生跳转(nottaken),编码为00。
 
-状态机如下：
-#figure(caption: "基于两位饱和计数器的分支预测")[
-  #image("两位饱和计数器.png")
-]
+状态机如下。T 表示分支实际跳转（Taken），NT 表示分支实际不跳转（Not Taken）。
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "00：强不跳转" as SNT
+    state "01：弱不跳转" as WNT
+    state "10：弱跳转" as WT
+    state "11：强跳转" as ST
+
+    SNT --> WNT: T
+    WNT --> WT: T
+    WT --> ST: T
+    ST --> ST: T
+
+    ST --> WT: NT
+    WT --> WNT: NT
+    WNT --> SNT: NT
+    SNT --> SNT: NT
+```
 
 一般来讲,都是使用 Strongly not taken 或者 Weakly not taken 作为初始态。
 
 其极限预测率是 98%，而且在某些情况会出现 0 的可能，现代 CPU 很少用了。
 
-正常来说,每一个 PC 值都应该对应一个两位的饱和计数器(也就是每条指令都对应一个饱和计数器)。因此,对于 32 位的PC值来说,共需要 2#super[30]\*2b#footnote[指令是字对齐,所以不考虑低两位] 大小的存储器来存储这些计数器的值。这是不现实的。
+正常来说,每一个 PC 值都应该对应一个两位的饱和计数器（也就是每条指令都对应一个饱和计数器）。因此,对于 32 位的PC值来说,共需要 2#super[30]\*2b#footnote[指令是字对齐,所以不考虑低两位] 大小的存储器来存储这些计数器的值。这是不现实的。
 
 我们把存放 PC 历史记录的表格叫做 PHT，我们会拿 PC 的 k 位作为索引值，这必然会出现别名问题。根据书中讲的，大小为 2 KB就已经 93% 了，当然还是要要根据实际情况去微调。
 
@@ -268,23 +536,102 @@ TLB 本质是 Cache，存放最近被使用过的 PTE。它是只有时间相关
 
 ==== 局部历史的分支预测
 
-对于两位饱和计数器的最坏情况，我们可以增加一个分支历史寄存器（Branch History Register, BHR）。对一条分支指令来说，通过将它每次的结果移入 BHR 寄存器，就可以记录这条分支指令的历史状态了。一个 n 位 BHR 会对应 2#super[n] 个 PHT，PHT内部存放着一个两位饱和计数器用于判断是否跳转。
+对于两位饱和计数器的最坏情况，我们可以增加一个分支历史寄存器（Branch History Register, BHR）。对一条分支指令来说，通过将它每次的结果移入 BHR 寄存器，就可以记录这条分支指令的历史状态了。一个 n 位 BHR 可以区分 2#super[n] 种历史模式，在选定的 PHT 中，每种模式对应一个两位饱和计数器。
 
 一个位宽很大的 BHR 寄存器需要更多的时间来找出规律，因此它的训练时间也就比较长，这对于分支预测的准确度是有负面影响的，同时更宽的 BHR 需要 PHT 中有更多的饱和计数器，也就是增加了存储器的占用。但是，更宽的 BHR 可以记录到分支指令更多的历史信息，这可以提高分支预测的准确度。
 
-如果为每条分支指令都配一个BHR 和 PHT，这样需要很大的存储空间，将所有分支指令的 BHR 组合在一起称为分支历史寄存器表(Branch History Register Table, BHRT 或 BHT)。我们可以拿 pc 的 k 位索引 BHR，拿 n 位索引 PHT，然后拿 BHR 的值去索引 PHT 的计数器。
+如果为每条分支指令都配一个BHR 和 PHT，这样需要很大的存储空间，将所有分支指令的 BHR 组合在一起称为分支历史寄存器表（Branch History Register Table, BHRT 或 BHT）。下图用 PC 的 k 位索引 BHT，取出对应的 BHR；再用 PC 的 t 位选择一张 PHT，用 n 位 BHR 的值选中表内的计数器。
 
-#figure(caption: "位数索引 BHT")[
-  #image("位数索引 BHT.png")
-]
+*按 PC 位选取 BHT 和 PHT*
+
+下图假设指令按 4 字节对齐，并选用 `k = t = n = 2`，以便画出完整的示例表。具体取哪些位由实现决定。
+
+#mermaid(
+  ```mermaid
+  %%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 28, "wrappingWidth": 440}}}%%
+  flowchart TB
+      @PC@
+      @BHT@
+      @PHT@
+      PC -->|PC 位 3:2：索引 01| BHT
+      PC -->|PC 位 5:4：选表 10| PHT
+      BHT -->|局部历史 10：选行| PHT
+      PHT -->|计数器 11：最高位为 1| PRED("预测跳转")
+  ```,
+  PC: mermaid-table(
+    "32 位 PC：0x00000024",
+    ```
+      [31:6]\n不参与索引 | + [5:4] = 10\nt：PHT 编号 | * [3:2] = 01\nk：BHT 索引 | [1:0] = 00\n对齐位
+    ```,
+    header: false,
+  ),
+  BHT: mermaid-table("分支历史表（BHT）", ```
+    索引 | 局部历史
+    00 | 01
+    > 01 | 10
+    10 | 00
+    11 | 11
+  ```),
+  PHT: mermaid-table("模式历史表（PHT）", ```
+    历史 | 表 00 | 表 01 | + 表 10 | 表 11
+    00 | 11 | 10 | 01 | 00
+    01 | 10 | 01 | 00 | 11
+    * 10 | 00 | 01 | * 11 | 10
+    11 | 01 | 00 | 10 | 11
+  ```),
+)
+
+PC 的 `01` 选中 BHT 的一行，读出局部历史 `10`；PC 的 `10` 则选择 PHT 表 `10`。在这张 PHT 里，用局部历史 `10` 选行，得到计数器 `11`。每张 PHT 都有自己的计数器，同一个历史值在不同表里可以对应不同的状态。
 
 因为 BHR 使用 PHT 的部分比较少，而且 PHT 占用空间较大，我们会尽可能减小 PHT 的大小。
 
 但是由于空间的缩小和位数小于完整位数，必然会出现别名情况。为了解决这个问题我们可以对 PC 哈希后来索引 BHR，用哈希和 PC 的部分位数相互处理去索引 PHT，这可以改善不平均 PC 分布的命中率，减少因为相对应位数下数字相同带来的冲突问题。
 
-#figure(caption: "哈希索引 BHT")[
-  #image("哈希索引 BHT.png")
-]
+*用哈希索引 BHT，再拼接 PHT 索引*
+
+#mermaid(
+  ```mermaid
+  %%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 28, "wrappingWidth": 440}}}%%
+  flowchart TB
+      @PC@
+      @BHT@
+      JOIN(("拼接"))
+      @PHT@
+      PC -->|位 31:2 哈希为 100| BHT
+      PC -->|位 4:2：011| JOIN
+      BHT -->|局部历史：1010| JOIN
+      JOIN -->|索引：0111010| PHT
+      PHT -->|最高位：1| PRED("预测跳转")
+  ```,
+  PC: mermaid-table(
+    "32 位 PC：0x0002972C",
+    ```
+      [31:5]\n参与哈希 | + [4:2] = 011\n参与哈希，也用于拼接 | [1:0] = 00\n对齐位
+    ```,
+    header: false,
+  ),
+  BHT: mermaid-table("分支历史表（BHT）", ```
+    索引 | 局部历史
+    000 | …
+    001 | …
+    010 | …
+    011 | …
+    > 100 | 1010
+    101 | …
+    110 | …
+    111 | …
+  ```),
+  PHT: mermaid-table("模式历史表（PHT，节选）", ```
+    索引 | 计数器
+    … | …
+    0111001 | …
+    > 0111010 | 11
+    0111011 | …
+    … | …
+  ```),
+)
+
+BHT 第 `100` 项存的是历史 `1010`，不是预测结果。把 `011` 和 `1010` 拼成索引 `0111010` 后，才从 PHT 读到计数器 `11`；其最高位为 `1`，因此预测跳转。
 
 PHT 的索引值算法有很多，一个最简单有效的就是直接异或 BHR 值和 PC 部分位数，这个可以后续深入研究。
 
@@ -325,9 +672,30 @@ CPHT 的状态机转化机制如下：
 
 RAS 可能会溢出，一个方法是不修改，让回去的时候发生预测失败，这样求 RAS 指针不能变化，比较差；还有一个方法是继续按照顺序更新，最旧值删除，这个考虑到了递归的可能，即使最旧值删除，也有可能是一样的。
 
-#figure(caption: "递归下的 RAS 预测")[
-  #image("递归下的 RAS.png")
-]
+*同一调用点递归时的返回地址栈（RAS）*
+
+#mermaid(
+  ```mermaid
+  %%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 24}}}%%
+  flowchart LR
+      CALL("0x4C25：调用 f()")
+      @RAS@
+      CALL -->|压入 0x4C28| RAS
+      RAS -->|读栈顶并弹出| TARGET("预测目标：0x4C28")
+  ```,
+  RAS: mermaid-table(
+    "返回地址栈（RAS）",
+    ```
+      > 栈顶 | 0x4C28
+       | 0x4C28
+       | 0x4C28
+      栈底 | 0x4C28
+    ```,
+    header: false,
+  ),
+)
+
+每次从同一位置递归调用，压入的都是同一个返回地址；预测返回指令时，RAS 用栈顶作为预测目标，并弹出该项。
 
 其实对于递归更好的方式是不更新，但是对于相应项加上一个计数器，从而增加 RAS 的使用率。
 
@@ -380,9 +748,9 @@ TODO TAGE 算法作为现在准确度最高的算法，学习其是很有必要�
 
 === 取指
 
-由于 Icache 的可能缺失，以及某些指令的神秘特性，对于超标量 CPU 必须存在指令缓存（instruction buffer）这个部件。
+由于 Icache 的可能缺失，以及某些指令的神秘特性，对于超标量 CPU 必须存在指令缓存（instruction buffer）#footnote[又是缓存]这个部件。
 
-由于指令的数据量比较大，可以采取分 bank 来模拟多端口 fifo。
+由于指令的数据量比较大，对 Ibuffer 可以采取分 bank 来模拟多端口 fifo。
 
 === 解码
 
@@ -390,7 +758,7 @@ TODO TAGE 算法作为现在准确度最高的算法，学习其是很有必要�
 
 === 重命名
 
-重命名的意义在于解决乱序发射的 WAW（Write After Write，写后写），WAR（Write After Read，读后写）和RAW（Read After Write，写后读）问题。
+重命名的意义在于解决乱序发射的 WAW（Write After Write，写后写），WAR（Write After Read，读后写）和 RAW（Read After Write，写后读）问题。
 
 乱序会产生这些问题的原因在于有限个数的寄存器，前后指令必然会使用重复的寄存器。
 
@@ -434,9 +802,7 @@ D: sub p33,p18,p19
 
 任何指令在提交之前，它都是推测的，其数据会一直待在 ROB 中。提交后会写在 ARF 。
 
-那么自然而然地可以想到使用 ROB 去扩展 ARF 的功能，我们只需要让 ROB 的编号作为物理寄存器编号与逻辑寄存器编号一一对应，便可以实现重命名的功能。
-
-这也是英特尔部分 CPU 使用的方式。
+那么自然而然地可以想到使用 ROB 去扩展 ARF 的功能，我们只需要让 ROB 的编号作为物理寄存器编号与逻辑寄存器编号一一对应，便可以实现重命名的功能。这也是英特尔部分 CPU 使用的方式。
 
 优点：
 - 容易实现，不复杂，可以简单地获得高性能。
@@ -471,7 +837,7 @@ D: sub p33,p18,p19
 
 我们认为寄存器堆中所有没有和指令产生映射关系的都是空闲的指令。
 
-为了标记这个情况，我们使用一个 freelist（空闲列表）来记录哪些寄存器处于空闲状态。通常使用 FIFO 来实现这个 Freelist。
+为了标记这个情况，我们使用一个 freelist（空闲列表）来记录哪些寄存器处于空闲状态。通常使用 FIFO 来实现这个 freelist。
 
 优点：
 - 寄存器只需要写一次，不需要反复移动数据，功耗上有优势
@@ -516,9 +882,7 @@ CAM 是对物理寄存器编号做编址，每个表项存放逻辑寄存器编�
 
 ===== SRAM
 
-SRAM 是对逻辑寄存器编号做编址，每个表项存放物理寄存器编号，传入下标获取存放值来匹配。
-
-提高分支预测正确率有助于减少 checkpoint 个数。
+SRAM 是对逻辑寄存器编号做编址，每个表项存放物理寄存器编号，传入下标获取存放值来匹配。提高分支预测正确率有助于减少 checkpoint 个数。
 
 优点：由于 SRAM 访问快，面积小且功耗低，特别随着硬件规模变大，相对 CAM 优势很大。
 
