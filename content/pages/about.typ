@@ -19,7 +19,7 @@
 
 - #link("https://nan0in27.cn")[🧤nan0in]
 - #link("https://sh10rl.top")[⚜️sh01ri]
-- #link("https://tremse.cn")[🐸tremse]
+- #link("https://blog.tremse.cn")[🐸tremse]
 - #link("https://www.seekinthevortex.cn")[🍃zhugeshi]
 - #link("https://snow233.github.io")[❄️snow]
 - #link("https://skipshot.cn")[🦊skipshot]
